@@ -317,7 +317,10 @@ local function clearStaff(npc)
     local list = npc.staff
     npc.staff = nil
     MySQL.query.await('DELETE FROM rsg_shops_staff WHERE npc_id = ?', { npc.id })
-    for cid in pairs(list or {}) do syncStaffClient(cid) end
+    for cid in pairs(list or {}) do
+        syncStaffClient(cid)
+        StoreSociety.StaffRemove(npc, cid)
+    end
 end
 
 local function staffList(npc)
@@ -345,16 +348,40 @@ end
 -- ============================================
 -- PLAYER-OWNED STORE HELPERS
 -- ============================================
+-- With Config.Society.SalesToSociety the till IS the store's rsg-society account (sales, wholesale, upkeep, withdrawals).
+-- Returns the society name when this store's money lives there, otherwise nil (the rsg_shops_npcs.balance column is used).
+local function societyAccount(npcId)
+    local npc = findNpc(npcId)
+    return npc and StoreSociety.Account(npc) or nil
+end
+
 getBalance = function(npcId)
+    local acc = societyAccount(npcId)
+    if acc then
+        local ok, bal = pcall(function() return exports['rsg-society']:GetBalance(acc) end)
+        if ok then return round2(tonumber(bal) or 0) end
+    end
     return round2(tonumber(MySQL.scalar.await('SELECT balance FROM rsg_shops_npcs WHERE id = ?', { npcId })) or 0)
 end
 
 addBalance = function(npcId, amount)
+    local acc = societyAccount(npcId)
+    if acc then
+        if amount < 0.01 then return end
+        local ok, done = pcall(function() return exports['rsg-society']:AddMoney(acc, amount, 'till') end)
+        if ok and done then return end
+    end
     MySQL.update.await('UPDATE rsg_shops_npcs SET balance = balance + ? WHERE id = ?', { amount, npcId })
 end
 
 -- Atomic: only succeeds when the till holds enough.
 takeBalance = function(npcId, amount)
+    local acc = societyAccount(npcId)
+    if acc then
+        if amount <= 0 then return true end
+        local ok, done = pcall(function() return exports['rsg-society']:RemoveMoney(acc, amount, 'till') end)
+        return ok and done == true
+    end
     local affected = MySQL.update.await('UPDATE rsg_shops_npcs SET balance = balance - ? WHERE id = ? AND balance >= ?', { amount, npcId, amount })
     return affected and affected > 0
 end
@@ -692,6 +719,7 @@ local function BootDatabase()
         end)
         if ok then
             DbReady = true
+            StoreSociety.Backfill(CachedNPCs)
             checkArbitrage()
             Webhook.Send('system', locale('wh_t_started'), locale('wh_d_started'):format(#CachedNPCs, #CachedBlips))
             broadcastNPCs()
@@ -1081,6 +1109,7 @@ registerCallback('rsg-blipmenu:server:saveNPC', function(source, data)
     if not npc.id then return nil end
     if s then insertShopItems(npc.id, s.items) end
     CachedNPCs[#CachedNPCs + 1] = npc
+    StoreSociety.Open(npc)
     broadcastNPCs()
     local fields = shopFields(npc)
     fields[#fields + 1] = { name = locale('wh_f_name_model'), value = ('%s / `%s`'):format(npc.name, npc.model) }
@@ -1147,6 +1176,7 @@ RegisterNetEvent('rsg-blipmenu:server:updateNPC', function(npcId, data)
         clearStaff(npc)
     end
     CachedNPCs[idx] = npc
+    StoreSociety.Update(existing, npc)
     broadcastNPCs()
     broadcastBlips()
     local fields = shopFields(npc)
@@ -1170,6 +1200,9 @@ RegisterNetEvent('rsg-blipmenu:server:deleteNPC', function(npcId)
     MySQL.query.await('DELETE FROM rsg_shops_npcs WHERE id = ?', { existing.id })
     table.remove(CachedNPCs, idx)
     clearStaff(existing)
+    if existing.kind == 'player' and existing.owner then
+        StoreSociety.Close(existing, RSGCore.Functions.GetPlayerByCitizenId(existing.owner.citizenid))
+    end
     for i = #CachedBlips, 1, -1 do
         if CachedBlips[i].associatedNpcId == existing.id then table.remove(CachedBlips, i) end
     end
@@ -1467,6 +1500,7 @@ registerCallback('rsg-stores:server:ownerSetSettings', function(source, npcId, l
     MySQL.update.await('UPDATE rsg_shops_npcs SET shop_label = ?, shop_type = ? WHERE id = ?', { label, sType, npc.id })
     local old = npc.shop.label
     npc.shop.label, npc.shop.type = label, sType
+    StoreSociety.Rename(npc)
     broadcastShop(npc)
     ownerLog(source, npc, locale('wh_t_owner_settings'), {
         { name = locale('wh_f_shop_label'), value = ('%s → %s'):format(old, label) },
@@ -1564,6 +1598,7 @@ registerCallback('rsg-stores:server:staffHire', function(source, npcId, targetId
         { npc.id, tcid, tname, rName, encodePerms(p), os.time() })
     npc.staff = npc.staff or {}
     npc.staff[tcid] = { name = tname, rank = rName, perms = p, withdrawn = 0, withdrawDay = 0 }
+    StoreSociety.StaffAdd(npc, tcid)
     syncStaffClient(tcid)
     notify(tid, npc.shop.label, locale('sv_staff_you_hired'):format(npc.shop.label, rankLabel(rName)), 'success')
     ownerLog(source, npc, locale('wh_t_staff_hired'), {
@@ -1593,6 +1628,7 @@ registerCallback('rsg-stores:server:staffUpdate', function(source, npcId, cid, r
 end)
 
 local function removeStaff(npc, cid)
+    StoreSociety.StaffRemove(npc, cid)
     MySQL.query.await('DELETE FROM rsg_shops_staff WHERE npc_id = ? AND citizenid = ?', { npc.id, cid })
     npc.staff[cid] = nil
     if next(npc.staff) == nil then npc.staff = nil end
@@ -1720,6 +1756,7 @@ registerCallback('rsg-stores:server:placeSign', function(source, data)
         return { ok = false, err = 'sv_try_again' }
     end
     CachedNPCs[#CachedNPCs + 1] = npc
+    StoreSociety.Open(npc)
 
     local bl = SIGN.Blip or {}
     if bl.Enabled ~= false then
@@ -1808,6 +1845,7 @@ registerCallback('rsg-stores:server:ownerPackUp', function(source, npcId)
         if CachedBlips[i].associatedNpcId == npc.id then table.remove(CachedBlips, i) end
     end
     clearStaff(npc)
+    StoreSociety.Close(npc, Player)
     if giveBack then exports['rsg-inventory']:AddItem(source, SIGN_ITEM, 1, nil, nil, 'rsg-stores-packup') end
     ownerLog(source, npc, locale('wh_t_packup'), { { name = locale('wh_f_payout'), value = Webhook.Money(till) } })
     SetTimeout(250, function() broadcastNPCs() broadcastBlips() end) -- after the reply reaches the owner
@@ -1909,6 +1947,7 @@ local function closeOwnedStore(npc, giveBack, reason)
     end
     MySQL.query.await('DELETE FROM rsg_shops_items WHERE npc_id = ?', { npc.id })
     clearStaff(npc)
+    StoreSociety.Close(npc, Owner)
     if npc.prop then
         MySQL.query.await('DELETE FROM rsg_shops_ledger WHERE npc_id = ?', { npc.id })
         MySQL.query.await('DELETE FROM rsg_shops_blips WHERE associated_npc_id = ?', { npc.id })

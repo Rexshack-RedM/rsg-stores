@@ -1,4 +1,4 @@
-# rsg-stores — Documentation (v3.1.0)
+# rsg-stores — Documentation (v3.3.0)
 
 Reference for server owners and developers. For installation and everyday use see [README.md](README.md).
 
@@ -8,7 +8,7 @@ Reference for server owners and developers. For installation and everyday use se
 3. [Data formats](#data-formats)
 4. [Events and callbacks](#events-and-callbacks)
 5. [Exports](#exports)
-6. [Persistence](#persistence)
+6. [Society integration](#society-integration-rsg-society) · [Persistence](#persistence)
 7. [Security model](#security-model)
 8. [Database schema](#database-schema)
 9. [Server owner how-tos](#server-owner-how-tos)
@@ -124,6 +124,24 @@ Owner state now also carries `upkeep` (`{ amount, owed, dueIn, evictAfter }` or 
 |---|---|---|
 | `SendWebhook(channel, title, description, src, fields)` | server | Send a log through the rsg-stores queue |
 
+## Society integration (rsg-society)
+
+Implemented in `server/sv_society.lua` (global `StoreSociety`), configured with `Config.Society`. Optional: nothing happens unless `Config.Society.Enabled ~= false` and rsg-society is started; every call is wrapped in `pcall`, so a missing rsg-society never breaks a store.
+
+| Store event | What happens |
+|---|---|
+| Sign placed / admin saves an owned store | job `store_<id>` is saved in rsg-core (`SaveJobDefinition`), `rsg-society:EnsureJobSociety` creates the society, the owner gets the boss grade (`AddPlayerJob`, ignores the job limit) |
+| Staff hired | staff member gets grade 0 of the store job |
+| Staff fired / quit / owner changed / store closed | `RemovePlayerJob` |
+| Admin changes owner | the old owner loses the job, the new owner gets the boss grade; the society and its balance stay with the store |
+| Store renamed (owner settings or admin) | the job label is updated, so the society shows the new name |
+| Pack up, eviction, repossession, admin delete, owner cleared | `rsg-society:RemoveJobSociety` removes the society and returns its balance, which is paid in cash to the owner if online (otherwise forfeited and printed to the console); then the job is deleted (`DeleteJobDefinition`) |
+| Start | every owned store without a society gets one once `rsg-society:IsReady()` |
+
+Grades come from `Config.Society.Grades` (lowest first, the `isboss` grade is the owner's). Wages (`payment`) are paid from the society account by rsg-core when `RSGConfig.Money.PayCheckSociety` is true. **The till is the society account.** With `Config.Society.SalesToSociety ~= false`, `getBalance` / `addBalance` / `takeBalance` (sales, buy-backs, wholesale, upkeep, till withdrawals, pack-up and eviction payouts) call `rsg-society:GetBalance`, `AddMoney` and `RemoveMoney` for stores that have a society (`StoreSociety.Account(npc)`); `RemoveMoney` fails when the balance is too low, so overdraws are refused as before. Stores without a society (rsg-society stopped, society disabled, no owner) keep using `rsg_shops_npcs.balance`. On start, `Open` moves any money left in the column into the society account (atomic subtract, restored if the credit fails). Each transaction is also a `till [rsg-stores]` row in the society ledger. Set `SalesToSociety = false` for a separate till.
+
+Requires rsg-society 3.4.0+ (`RemoveJobSociety`) and rsg-core's job registry (`SaveJobDefinition`, `DeleteJobDefinition`, `AddPlayerJob`, `RemovePlayerJob`, `HasPlayerJob`).
+
 ## Persistence
 Everything is saved to MySQL immediately. Stock changes use atomic `UPDATE ... WHERE stock >= ?`, and till changes use `UPDATE ... WHERE balance >= ?`, so concurrent customers and the owner can't oversell or overdraw. Owned-store stock is the item rows' `stock` column; the till is `rsg_shops_npcs.balance`.
 
@@ -185,6 +203,7 @@ Created automatically (or `install/rsg-stores.sql`):
 | Problem | Cause / fix |
 |---|---|
 | Sign doesn't appear | Check `Config.ShopSign.Model`; invalid models are printed in F8 |
+| Store has no society | `Config.Society.Enabled` is false, rsg-society 3.4.0+ isn't started, or rsg-core could not save the job (console shows why). Restart rsg-stores once both run |
 | Using the sign does nothing | You already own `MaxPerPlayer` sign stores, or `Config.ShopSign.Enabled`/`Config.OwnedStores.Enabled` is false (a notification says which) |
 | Owned store has no target | Check `rsg-target` is started before rsg-stores and `Config.OwnedStores.Enabled` is true |
 | "No player with that server ID is online" | The owner must be online when assigned |
@@ -201,7 +220,7 @@ Created automatically (or `install/rsg-stores.sql`):
 Support the Project : https://rexshack.tebex.store/
 
 ## Dependencies
-`rsg-core`, `rsg-inventory`, `rsg-target`, `rsg-gizmo` (shop sign placement), `oxmysql`. Ensure `rsg-gizmo` before `rsg-stores`.
+`rsg-core`, `rsg-inventory`, `rsg-target`, `rsg-gizmo` (shop sign placement), `oxmysql`. Optional: `rsg-society` 3.4.0+ (store societies). Ensure `rsg-gizmo` and `rsg-society` before `rsg-stores`.
 
 <!-- BEGIN AUTO-REFERENCE (generated from the code; re-run the generator instead of editing by hand) -->
 

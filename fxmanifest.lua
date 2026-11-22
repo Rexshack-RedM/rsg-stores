@@ -3,7 +3,7 @@ rdr3_warning 'I acknowledge that this is a prerelease build of RedM, and I am aw
 game 'rdr3'
 
 description 'rsg-stores'
-version '3.1.2'
+version '3.3.0'
 
 shared_scripts {
     '@rsg-core/shared/locale.lua',
@@ -19,6 +19,7 @@ server_scripts {
     'server/sv_webhooks_config.lua',
     'server/sv_webhooks.lua',
     'server/sv_database.lua',
+    'server/sv_society.lua',
     'server/server.lua',
     'server/versionchecker.lua'
 }

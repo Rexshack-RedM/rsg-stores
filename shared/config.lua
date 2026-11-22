@@ -57,6 +57,23 @@ Config.Staff = {
     },
 }
 
+-- rsg-society integration: every player-owned store gets its own job (JobPrefix + store id) and a job society in
+-- rsg-society (treasury, members, ranks, storage, audit). The owner holds the boss grade, hired staff the first grade.
+-- With SalesToSociety the store's till is the society account (any money already in the till moves over on the next start).
+-- Closing the store removes the society again and pays its balance to the owner (if online). Needs rsg-society started.
+-- Stores opened before this was added get their society on the next start.
+Config.Society = {
+    Enabled   = true,
+    JobPrefix = 'store_',
+    JobType   = 'store',    -- rsg-core job type
+    SalesToSociety = true,  -- the till IS the society account: sales, wholesale, upkeep and till withdrawals use it. false = separate till
+    -- Grades created for each store job, lowest first. payment = wage in dollars paid from the society account (0 = unpaid).
+    Grades = {
+        { name = 'Staff', payment = 0 },
+        { name = 'Owner', payment = 0, isboss = true },
+    },
+}
+
 -- Shop sign item: admins give players the item (e.g. /giveitem [id] shopsign 1).
 -- Using it places a sign in front of the player and opens a player-owned store they own.
 -- Customers and the owner target the sign to trade / manage.

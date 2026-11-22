@@ -1,6 +1,6 @@
 # rsg-stores
 
-**Version 3.1.0** · requires rsg-core, rsg-inventory, rsg-target, rsg-gizmo, oxmysql (no ox_lib)
+**Version 3.3.0** · requires rsg-core, rsg-inventory, rsg-target, rsg-gizmo, oxmysql (no ox_lib) · optional: rsg-society 3.4.0+
 
 Create NPC shopkeepers, **player-owned stores**, shops and map blips in-game for **RSG-Core (RedM)**, all from an admin menu with no config editing. Players buy with a cart or sell straight back to the shop through a themed NUI. Every transaction is checked on the server and can be logged to Discord.
 
@@ -60,6 +60,14 @@ Full developer and server-owner reference: **[DOCS.md](DOCS.md)**.
 - Staff can **never** buy from or sell to the store they work at, pack it up, move it, or hire others. All staff actions are logged in the ledger (under their name) and to the `owners` Discord channel.
 - Staff are removed automatically when the store is packed up, deleted, evicted, repossessed or given a new owner.
 
+### Society integration (new in 3.2.0)
+- Every player-owned store gets its own job (`store_<id>`) and a **job society** in rsg-society: treasury, members, ranks, storage and audit trail, managed from the society menu.
+- The owner holds the boss grade, hired staff the first grade. Hiring, firing and leaving keep the society roster in step; the job label follows the store name.
+- Works for sign stores, admin-created owned stores and (on the next start) stores that already exist.
+- **The till is the society account** (`Config.Society.SalesToSociety`, default on): sales, wholesale, upkeep and till withdrawals all use it, so the owner sees the same money in Manage Store and in the society menu. Money already in the old till moves over on the next start. Set it to `false` for a separate till.
+- Closing a store removes the society and job and pays its account balance to the owner if they are online (forfeited otherwise, and printed in the console).
+- Turn it off with `Config.Society.Enabled = false`. Needs rsg-society 3.4.0+ started; without it stores work as before.
+
 ### Shop sign item
 - Admins give a player the **`shopsign`** item (e.g. `/giveitem [id] shopsign 1`).
 - Using it opens the standard **rsg-gizmo** placement tool: the player positions and turns the sign, confirms, then names the store and chooses the counter type.
@@ -110,6 +118,7 @@ Full developer and server-owner reference: **[DOCS.md](DOCS.md)**.
 | [rsg-inventory](https://github.com/Rexshack-RedM/rsg-inventory) | Must provide `AddItem`, `RemoveItem`, `CanAddItem` and `GetItemCount` exports |
 | [rsg-target](https://github.com/Rexshack-RedM/rsg-target) | NPC and store counter interaction |
 | [oxmysql](https://github.com/overextended/oxmysql) | Database |
+| rsg-society 3.4.0+ (optional) | Gives every player-owned store a job society. Start it before rsg-stores |
 
 ---
 
@@ -374,6 +383,7 @@ rsg-stores/
 | Problem | Fix |
 |---|---|
 | `Database retry…` in the console | The database user needs `CREATE` / `ALTER` rights, or set `AutoInstallDatabase = false` and import the SQL |
+| Store has no society | `Config.Society.Enabled` is false, rsg-society (3.4.0+) isn't started, or rsg-core couldn't save the job (see the F8/server console). Restart rsg-stores once both are running, existing owned stores are checked on start |
 | `/createshop` says access denied | Give yourself the permission in `Config.AdminPermission` (e.g. `add_principal identifier.license:xxx group.admin`) |
 | "You are too far from the shop" | Stand next to the NPC. If you've moved the NPC, check its coordinates are at ground level |
 | "The shop only has room for …" when selling | The item has reached `Config.MaxShopStock`. Raise the cap, set it to `0`, or turn off `Config.SellAddsStock` |
@@ -391,6 +401,12 @@ rsg-stores/
 ---
 
 ## Changelog
+### 3.3.0
+- The till is now the store's rsg-society account (`Config.Society.SalesToSociety`).
+
+### 3.2.0
+- Player-owned stores are wired into rsg-society (job + society per store, owner boss, staff mirrored, cleanup and payout on close). New `Config.Society`.
+
 ### 3.1.0
 - Target option renamed from "Trade with …" to "Open Store" (NPC shops and player stores).
 - Added store staff: owners hire nearby players with rank presets or custom per-permission access (restock, take stock, prices, wholesale, till, ledger, settings, upkeep), optional daily till withdrawal limit, fire / leave job. New table `rsg_shops_staff`.
