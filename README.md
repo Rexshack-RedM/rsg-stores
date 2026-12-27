@@ -1,6 +1,6 @@
 # rsg-stores
 
-**Version 3.6.0** · requires rsg-core, rsg-inventory, rsg-target, rsg-gizmo, oxmysql (no ox_lib) · optional: rsg-society 3.4.0+
+**Version 3.6.1** · requires rsg-core, rsg-inventory, rsg-target, rsg-gizmo, oxmysql (no ox_lib) · optional: rsg-society 3.4.0+
 
 Create NPC storekeepers, **player-owned stores**, stores and map blips in-game for **RSG-Core (RedM)**, all from an admin menu with no config editing. Players buy with a cart or sell straight back to the store through a themed NUI. Every transaction is checked on the server and can be logged to Discord.
 

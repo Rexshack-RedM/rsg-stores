@@ -1,4 +1,4 @@
-# rsg-stores — Documentation (v3.6.0)
+# rsg-stores — Documentation (v3.6.1)
 
 Reference for server owners and developers. For installation and everyday use see [README.md](README.md).
 
@@ -272,7 +272,7 @@ Support the Project : https://rexshack.tebex.store/
 
 ## Technical reference
 
-Generated from the source of **rsg-stores 3.1.2**. Names, arguments and defaults below are read straight from the code.
+Generated from the source of **rsg-stores 3.6.1**. Names, arguments and defaults below are read straight from the code.
 
 ### Dependencies
 

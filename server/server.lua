@@ -576,9 +576,9 @@ registerCallback('rsg-stores:server:savePreset', function(source, id, data)
     if denyIfNotAdmin(source, 'savePreset') then return { ok = false } end
     local p, err = sanitizePreset(data)
     if not p then return { ok = false, err = err } end
-    local existing, oldKind = nil, nil
+    local existing
     if id then
-        existing, oldKind = findPreset(id)
+        existing = findPreset(id)
         if not existing then return { ok = false, err = 'sv_preset_invalid' } end
     end
     local dupe = MySQL.scalar.await('SELECT id FROM rsg_shops_presets WHERE kind = ? AND value = ?', { p.kind, p.value })

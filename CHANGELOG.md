@@ -2,6 +2,11 @@
 
 All notable changes to rsg-stores. Newest first.
 
+## 3.6.1
+
+### Removed
+- Unused variable in the preset save.
+
 ## 3.6.0
 
 - **Owner resale:** owners can put their store up for sale from Manage Store > Settings > Sell Store. Another player buys it at the owner's price; the owner is paid to their bank (online or offline) together with the till, stock stays with the store, staff are let go and the new owner starts with a clean ledger. Blocked while upkeep is owed. `Config.OwnedStores.AllowResale`.
